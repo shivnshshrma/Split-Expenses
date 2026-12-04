@@ -1,152 +1,94 @@
 # Split-Expenses Roadmap
 
-## Product Direction
+A backend service for splitting shared bills in a group. It handles itemized bills, where each item has its own participants and its own tax. It keeps a shared, persistent record of group balances and settlements.
 
-Split-Expenses is moving toward a private, offline-first mobile app for shared expenses, settlements, and personal lending.
+**Target:** a finished, tested and deployed v1 backend by **February 2027**.
 
-The core idea is not to store readable financial data on the server. Expenses, balances, settlements, and lending records should live locally on user devices first. When users choose to sync with other group members, the backend should act as an encrypted event relay.
+---
 
-## Guiding Principles
+## Scope
 
-- Mobile-first for Android and iPhone.
-- Offline-first: users can create groups, add expenses, settle balances, and track lending without internet.
-- Sync-later: changes made offline are queued and synced when internet is available.
-- Privacy-first: the backend should not be able to read transaction details.
-- Group-aware: expenses created by one member should eventually appear on other members' devices.
-- Payment-aware: support cash settlement and UPI-assisted settlement.
-- Trust-aware: future lending features may include private borrower insights based on the lender's own history.
+### In scope for v1
+- Itemized bills: each item has its own participants and its own tax (for example, VAT on drinks and GST on food).
+- Per-group balances and debt simplification.
+- Recorded settlements.
+- Natural-language bill input: Claude parses text into a structured bill. The split engine does all the math.
+- Tests, Docker, CI and a deployment.
 
-## Phase 0: Current Backend Foundation
+### Out of scope for v1 (future work)
+These items are deferred. They stay here as design notes for later work and for system design discussions.
+- Mobile app (Expo React Native is the likely choice).
+- Offline-first storage and end-to-end encrypted sync.
+- UPI deep links (`upi://pay`) and push notifications.
+- Personal lending and borrower insights.
+- Receipt image extraction.
 
-- [ ] Restore and maintain `ROADMAP.md`.
-- [ ] Add `.gitignore` for local/generated files such as `.env`, `node_modules/`, and `__pycache__/`.
-- [ ] Keep FastAPI auth, user, and group APIs working while the product direction evolves.
-- [ ] Fix route consistency with the current API design.
-- [ ] Ensure protected endpoints never return password hashes.
-- [ ] Decide whether user references should use usernames, UUIDs, or both.
-- [ ] Document required environment variables.
+### Design rules
+- The FastAPI + PostgreSQL backend is the source of truth.
+- Store money as `Decimal` or integer paise. Never use `float` for money.
+- Claude only extracts data. Deterministic, tested code does all calculations.
 
-## Phase 1: Product Architecture Decision
+---
 
-- [ ] Choose mobile framework: Expo React Native or Flutter.
-- [ ] Choose local database: SQLite is the preferred default.
-- [ ] Decide backend role: encrypted sync relay, not full readable source of truth.
-- [ ] Define local data ownership model.
-- [ ] Define group invite flow.
-- [ ] Define event sync model.
-- [ ] Define how conflicts will be handled when multiple users edit offline.
+## Phase 0: Foundation ✅
 
-## Phase 2: Offline-First Mobile MVP
+- [x] Auth: signup, login (JWT), and `GET /me`. Passwords are hashed with bcrypt.
+- [x] Users: update profile, search users.
+- [x] Groups: create, list, get, add member, remove member.
+- [x] Local PostgreSQL database (moved from Supabase).
+- [x] Alembic migrations (replaced `create_all`).
+- [x] Basic equal, exact and percentage split function, with unit tests.
 
-- [ ] Create mobile app project.
-- [ ] Add local SQLite storage.
-- [ ] Add local user profile.
-- [ ] Create groups locally.
-- [ ] Add group members locally.
-- [ ] Add expenses locally.
-- [ ] Support split types: equal, exact, percentage.
-- [ ] Calculate balances locally.
-- [ ] Record cash settlements locally.
-- [ ] Show pending/synced state for local changes.
+## Phase 1: Itemized Bill Engine (current focus)
 
-## Phase 3: Encrypted Group Sync
+- [ ] Design the bill model: payer(s), items, item participants, tax per item, and group link.
+- [ ] Add the Alembic migration for the new tables.
+- [ ] Change money fields from `float` to `Decimal` in schemas and services.
+- [ ] Implement the split engine for itemized bills, including tax per item and rounding remainders.
+- [ ] Keep equal, exact and percentage splits as options for each item.
+- [ ] Unit tests: rounding, tax, one person paying for their own items, invalid input.
 
-- [ ] Create sync event model.
-- [ ] Add local outbox for pending events.
-- [ ] Add backend tables for users, devices, groups, group members, encrypted events, and sync cursors.
-- [ ] Upload encrypted events when online.
-- [ ] Download encrypted events for groups where the user is a member.
-- [ ] Apply downloaded events to local database.
-- [ ] Track per-device sync state.
-- [ ] Show sync status inside the app.
-- [ ] Handle duplicate events safely.
+## Phase 2: Balances, Debt Simplification and Settlements
 
-## Phase 4: Group Collaboration
+- [ ] Calculate the net balance for each member of a group.
+- [ ] Implement debt simplification to minimize the number of payments.
+- [ ] Record settlements and apply them to balances.
+- [ ] Unit tests for groups with several people.
 
-- [ ] Invite users to groups.
-- [ ] Accept or reject group invites.
-- [ ] Add members to encrypted groups.
-- [ ] Remove members from groups.
-- [ ] Decide what removed members can still see from old history.
-- [ ] Notify members when a group update is available.
-- [ ] Support manual refresh and background sync.
+## Phase 3: API
 
-## Phase 5: Expenses and Balances
+- [ ] Endpoints to create, list, edit and delete bills in a group.
+- [ ] Endpoints for group balances, suggested settlements and recording a settlement.
+- [ ] Authorization checks: only group members can read or change group data.
+- [ ] Consistent request and response schemas and error responses.
+- [ ] Fix the known security issues (`fix/security-bugs`).
+- [ ] Integration tests against a test database.
 
-- [ ] Add expense categories.
-- [ ] Edit expenses.
-- [ ] Delete expenses.
-- [ ] Attach notes to expenses.
-- [ ] Calculate per-group balances.
-- [ ] Simplify debts to minimize settlement transactions.
-- [ ] Calculate total balance across all groups.
-- [ ] Add audit history for expense changes.
+## Phase 4: Natural-Language Bill Input (Claude)
 
-## Phase 6: Settlements and UPI-Assisted Payments
+- [ ] Endpoint that takes text such as "Pizza 800 for me, Rahul and Priya. Beer 600 for Rahul and me. 18% GST on food."
+- [ ] Claude returns structured output that is validated with Pydantic against the bill schema.
+- [ ] Handle bad or incomplete model output: return a clear error or ask for clarification.
+- [ ] Build an eval set of example inputs with expected bills, and measure accuracy.
 
-- [ ] Record cash settlement.
-- [ ] Generate UPI payment intent/deep link for settlement.
-- [ ] Let user choose installed UPI app such as Google Pay, PhonePe, Paytm, or BHIM.
-- [ ] Return user to the app after payment attempt.
-- [ ] Let payer mark payment as completed.
-- [ ] Notify receiver that payment confirmation is requested.
-- [ ] Let receiver confirm or dispute received payment.
-- [ ] Track settlement statuses: pending, payer_marked_paid, receiver_confirmed, disputed, cancelled.
+## Phase 5: Production Readiness
 
-## Phase 7: Notifications
+- [ ] Dockerfile and `docker-compose` (API + PostgreSQL).
+- [ ] CI: run tests and lint on each pull request.
+- [ ] Structured logging and CORS configuration.
+- [ ] Deploy the API to a public host.
+- [ ] README: setup steps, environment variables, an architecture diagram and API examples.
 
-- [ ] Register device push tokens.
-- [ ] Store push token per device.
-- [ ] Send notification when encrypted group event is available.
-- [ ] Send payment confirmation request notifications.
-- [ ] Add notification privacy levels: private, balanced, detailed.
-- [ ] Default to private notification content.
-- [ ] Avoid sending readable expense/payment details in push payloads unless the user explicitly chooses detailed notifications.
+---
 
-## Phase 8: Personal Lending
+## Tech Stack
 
-- [ ] Let users record personal loans to contacts.
-- [ ] Support repayment schedule and due dates.
-- [ ] Support partial repayments.
-- [ ] Support lender-defined credit limit.
-- [ ] Let lender mark a loan as defaulted or written off.
-- [ ] Keep borrower insights private to the lender.
-- [ ] Build a simple borrower score based only on lender-owned history.
-- [ ] Avoid presenting this as an official credit score.
-
-## Phase 9: AI-Assisted Insights
-
-- [ ] Generate private repayment insights.
-- [ ] Summarize borrowing/lending history.
-- [ ] Warn when a new loan exceeds the lender's usual comfort limit.
-- [ ] Explain borrower score factors transparently.
-- [ ] Keep AI optional and privacy-aware.
-- [ ] Avoid regulated lending decisions or public credit scoring.
-
-## Phase 10: Production Readiness
-
-- [ ] Add structured logging.
-- [ ] Add API validation and consistent error responses.
-- [ ] Add CORS configuration.
-- [ ] Write unit tests for balance and split calculations.
-- [ ] Write integration tests for sync and auth.
-- [ ] Add mobile app test coverage.
-- [ ] Add Docker setup for backend.
-- [ ] Add CI/CD pipeline.
-- [ ] Add backup and restore strategy.
-- [ ] Review privacy, security, and regulatory risk before public launch.
-
-## Current Backend Tech Stack
-
-- **API**: FastAPI
-- **Database Prototype**: PostgreSQL via Supabase
-- **Auth**: JWT using `python-jose`
-- **Password Hashing**: bcrypt
-
-## Possible Future Mobile Stack
-
-- **Mobile App**: Expo React Native or Flutter
-- **Local Storage**: SQLite
-- **Sync**: Encrypted event relay
-- **Push Notifications**: Expo Push Notifications initially, FCM/APNs later if needed
-- **Payments**: UPI intent/deep link with manual receiver confirmation
+| Component | Technology |
+| :--- | :--- |
+| API | FastAPI (Python) |
+| Database | PostgreSQL + SQLAlchemy |
+| Migrations | Alembic |
+| Auth | JWT (`python-jose`) + bcrypt |
+| AI parsing | Claude API with structured output |
+| Testing | pytest |
+| Packaging | uv, Docker |
